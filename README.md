@@ -2,9 +2,18 @@
 
 [![Tests y revisión de código](https://github.com/juliomarianocampuzano-git/reportes-csv/actions/workflows/ci.yml/badge.svg)](https://github.com/juliomarianocampuzano-git/reportes-csv/actions/workflows/ci.yml)
 
-Lee un archivo CSV, revisa las filas y calcula el total por categoría con Python y SQL. El resumen se ve en la consola y se puede guardar en otro CSV.
+Lee un archivo CSV, revisa las filas y calcula el total por categoría con Python y SQL. El resumen se ve en la consola y se puede guardar en otro CSV o en un **reporte HTML** listo para abrir en el navegador o mandar por mail.
 
-También incluye un ejemplo de facturas con datos ficticios.
+También incluye un ejemplo de facturas con datos ficticios, que en el reporte HTML se agrupa además por proveedor y por mes.
+
+![Reporte HTML del ejemplo de facturas](docs/reporte-html.jpg)
+
+<details>
+<summary>El mismo reporte en un celular</summary>
+
+<img src="docs/reporte-html-celular.jpg" alt="Reporte HTML en una pantalla de 390 px" width="320">
+
+</details>
 
 ## Cómo usarlo
 
@@ -14,6 +23,7 @@ Necesitás Python 3.11 o posterior. Para ejecutar el programa no hace falta inst
 python main.py
 python main.py --data data/sample.csv
 python main.py --data data/sample.csv --salida resumen.csv
+python main.py --data data/sample.csv --html resumen.html
 ```
 
 Con el archivo incluido, el resultado es:
@@ -60,14 +70,15 @@ Subte,transporte,1.20
 ```bash
 python main.py --data data/facturas.csv --facturas
 python main.py --data data/facturas.csv --facturas --salida resumen-facturas.csv
+python main.py --data data/facturas.csv --facturas --html reporte-facturas.html
 ```
 
 Resultado del ejemplo:
 
 ```text
-total=38000.50
-Insumos=20000.50
-Servicios=18000.00
+total=60200.50
+Insumos=24200.50
+Servicios=36000.00
 ```
 
 Este formato usa las columnas **numero, proveedor, fecha, categoria y monto**. Las fechas tienen que existir en el calendario y estar escritas como AAAA-MM-DD. Los montos deben ser positivos.
@@ -82,20 +93,29 @@ El archivo de salida tiene una fila por categoría:
 
 ```csv
 categoria,total
-Insumos,20000.50
-Servicios,18000.00
+Insumos,24200.50
+Servicios,36000.00
 ```
 
 Se guarda en UTF-8 con BOM para conservar los acentos al abrirlo en una planilla. Si una categoría empieza con un signo que una planilla pueda tomar como fórmula, se agrega un apóstrofo al exportarla.
 
 El programa no reemplaza archivos existentes. Si el nombre de salida ya está usado, te pide elegir otro. La carpeta de destino tiene que existir.
 
+## Reporte HTML
+
+Con `--html ARCHIVO` se genera una página con el total, la cantidad de filas y una tabla por categoría con barras y porcentajes. Con `--facturas` suma dos tablas más: **por proveedor** y **por mes**.
+
+- Es un solo archivo, sin conexiones externas: se puede abrir sin Internet o adjuntar a un mail.
+- Se adapta a pantallas de celular; en pantallas angostas oculta la columna de porcentaje para que no haga falta desplazarse de costado.
+- Los textos del CSV se escapan, así que una categoría como `<script>` se muestra como texto.
+- Igual que el CSV de salida, no reemplaza archivos existentes. Si usás `--salida` y `--html` juntos y alguno ya existe, no se escribe ninguno.
+
 ## Cómo funciona
 
 1. Lee el archivo y revisa columnas, valores y montos.
 2. Carga las filas en una base SQLite en memoria.
 3. Usa consultas SQL para sumar y agrupar por categoría.
-4. Muestra el resultado y, si se indicó una salida, guarda el CSV.
+4. Muestra el resultado y, si se indicó una salida, guarda el CSV o el reporte HTML.
 
 Las consultas están escritas en el código. La base se cierra al terminar; el CSV original queda en su lugar.
 
@@ -108,11 +128,7 @@ python -m ruff check .
 python -m ruff format --check .
 ```
 
-Los tests revisan los totales exactos, archivos con errores, facturas repetidas, fechas inválidas y exportaciones. GitHub ejecuta las mismas verificaciones en Linux y Windows.
-
-## Repositorios relacionados
-
-Este proyecto reúne el código compartido de los repositorios de automatización que se archivaron. Las ideas recuperadas, los enlaces a los originales y lo que sigue pendiente están en [repos-archivados.md](repos-archivados.md).
+Los tests revisan los totales exactos, archivos con errores, facturas repetidas, fechas inválidas, exportaciones y el reporte HTML (agrupaciones, escape de texto y archivos que ya existen). GitHub ejecuta las mismas verificaciones en Linux y Windows.
 
 ## Licencia
 

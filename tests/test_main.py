@@ -88,7 +88,7 @@ def test_header_only_file_has_zero_total(tmp_path):
 def test_facturas_example_totals():
     path = Path(main.ROOT) / "data" / "facturas.csv"
     with closing(main.build_db(main.load_rows(path, invoices=True))) as conn:
-        assert main.summarize(conn) == "total=38000.50\nInsumos=20000.50\nServicios=18000.00"
+        assert main.summarize(conn) == ("total=60200.50\nInsumos=24200.50\nServicios=36000.00")
 
 
 @pytest.mark.parametrize(
@@ -215,9 +215,63 @@ def test_facturas_cli_and_saved_report(tmp_path, capsys):
         )
         == 0
     )
-    assert "total=38000.50" in capsys.readouterr().out
+    assert "total=60200.50" in capsys.readouterr().out
     assert output.read_text(encoding="utf-8-sig").splitlines() == [
         "categoria,total",
-        "Insumos,20000.50",
-        "Servicios,18000.00",
+        "Insumos,24200.50",
+        "Servicios,36000.00",
     ]
+
+
+def test_html_report_for_invoices_groups_by_category_supplier_and_month(tmp_path, capsys):
+    output = tmp_path / "reporte.html"
+    data = main.ROOT / "data" / "facturas.csv"
+    assert main.main(["--data", str(data), "--facturas", "--html", str(output)]) == 0
+    assert "total=60200.50" in capsys.readouterr().out
+    page = output.read_text(encoding="utf-8")
+    assert page.startswith("<!doctype html>")
+    assert 'name="viewport"' in page and "http" not in page
+    for text in ("Por categoría", "Por proveedor", "Por mes", "octubre 2026", "noviembre 2026"):
+        assert text in page
+    assert "<td>2</td><td>36000.00</td><td>59.8 %</td>" in page
+    assert page.index("octubre 2026") < page.index("noviembre 2026")
+
+
+def test_html_report_escapes_text_and_marks_negative_totals(tmp_path):
+    path = make_csv(
+        tmp_path, "name,category,amount\nUno,<script>x</script>,2.00\nDos,Ajuste,-1.00\n"
+    )
+    with closing(main.build_db(main.load_rows(path))) as conn:
+        page = main.html_report(conn, "<a>.csv")
+    assert "<script>x" not in page and "&lt;script&gt;x&lt;/script&gt;" in page
+    assert "&lt;a&gt;.csv" in page
+    assert '<tr class="neg">' in page and "-1.00" in page
+    assert "Por proveedor" not in page
+
+
+def test_html_report_with_no_rows(tmp_path):
+    path = make_csv(tmp_path, "name,category,amount\n")
+    with closing(main.build_db(main.load_rows(path))) as conn:
+        page = main.html_report(conn, "vacio.csv")
+    assert "<dd>0.00</dd>" in page and "<tbody></tbody>" in page
+
+
+def test_html_and_csv_outputs_can_be_saved_together(tmp_path):
+    csv_out, html_out = tmp_path / "r.csv", tmp_path / "r.html"
+    assert main.main(["--salida", str(csv_out), "--html", str(html_out)]) == 0
+    assert csv_out.exists() and html_out.exists()
+
+
+def test_existing_html_output_stops_before_writing_anything(tmp_path, capsys):
+    csv_out, html_out = tmp_path / "r.csv", tmp_path / "r.html"
+    html_out.write_text("mío", encoding="utf-8")
+    assert main.main(["--salida", str(csv_out), "--html", str(html_out)]) == 1
+    assert "ya existe" in capsys.readouterr().err
+    assert not csv_out.exists() and html_out.read_text(encoding="utf-8") == "mío"
+
+
+def test_same_path_for_both_outputs_is_rejected(tmp_path, capsys):
+    out = tmp_path / "r.txt"
+    assert main.main(["--salida", str(out), "--html", str(out)]) == 1
+    assert "distintos" in capsys.readouterr().err
+    assert not out.exists()
